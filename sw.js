@@ -1,6 +1,6 @@
 // Mantém o app funcionando sem internet. Ao publicar uma nova versão, aumente o número abaixo.
-const CACHE = 'minha-viagem-v13';
-const FILES = ['./', './index.html', './controle-viagens.webmanifest', './icon-192.png', './icon-512.png'];
+const CACHE = 'minha-viagem-v15';
+const FILES = ['./', './index.html', './controle-viagens.webmanifest', './icon-192.png', './icon-512.png', './pdf.min.js', './pdf.worker.min.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))));

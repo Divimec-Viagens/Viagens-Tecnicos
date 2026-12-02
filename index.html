@@ -165,7 +165,12 @@ function vHome(){
     <div class="sm mut">${br(v.inicio)} – ${brF(v)}${v.pedido?' · Pedido '+esc(v.pedido):''}</div>
     <div class="row sm" style="margin-top:6px"><span>${hh(t.h)} h</span><span>${t.total>=0?'A receber':'A devolver'} ${brl(Math.abs(t.total))}</span><span class="sp"></span><span class="mut">${v.enviado?'Enviado '+esc(v.enviado):'Não enviado'}</span></div>${avisoExp(v)}</button>`}).join(''):`<div class="empty">Nenhuma viagem ainda. Toque em <b>Nova viagem</b> quando sair para o cliente.</div>`}
   <h3>Configuração</h3><form id="fnome2" class="row"><input name="nome" value="${esc(S.nome)}" style="flex:1" aria-label="Seu nome"><button>Salvar nome</button></form>
-  <div class="card" style="margin-top:12px"><b>Minha assinatura</b>${S.assin?`<img src="${esc(S.assin)}" alt="Sua assinatura" style="display:block;height:70px;max-width:100%;margin:10px 0;background:#fff;border-radius:6px;padding:6px"><div class="row"><button data-a="assinar">Refazer assinatura</button></div>`:`<p class="sm mut" style="margin:4px 0 10px">Cadastre uma vez e ela entra em todos os relatórios.</p><button class="pri full" data-a="assinar">Cadastrar minha assinatura</button>`}</div>`;
+  <div class="card" style="margin-top:12px"><b>Minha assinatura</b>${S.assin?`<img src="${esc(S.assin)}" alt="Sua assinatura" style="display:block;height:70px;max-width:100%;margin:10px 0;background:#fff;border-radius:6px;padding:6px"><div class="row"><button data-a="assinar">Refazer assinatura</button></div>`:`<p class="sm mut" style="margin:4px 0 10px">Cadastre uma vez e ela entra em todos os relatórios.</p><button class="pri full" data-a="assinar">Cadastrar minha assinatura</button>`}</div>
+  <div class="card" style="margin-top:12px"><b>Transferir meus dados</b>
+    <p class="sm mut" style="margin:4px 0 10px">Para levar viagens, relatórios entregues, assinatura e valores para o ícone da tela inicial, outro navegador ou um celular novo: gere a cópia aqui e restaure lá.</p>
+    <div class="g1"><button data-a="copiaDados">Gerar cópia dos meus dados</button>
+    <label class="btn" style="color:var(--ink)">Restaurar cópia<input type="file" id="frest" accept=".json,application/json" hidden></label></div>
+    <p class="sm mut" style="margin:8px 0 0">${S.viagens.length} viagem(ns) e ${(S.envios||[]).length} envio(s) neste aparelho.</p></div>`;
 }
 const lanc=x=>!!(x&&(x.fer||x.lanc||(x.ent&&x.sai&&x.ent!==x.sai)));
 function pickDay(v){const td=today(),ds=days(v);
@@ -211,11 +216,12 @@ function tDesp(v,t){
     <div class="g2"><label>Categoria<select name="cat">${CATS.map(([k,n])=>`<option value="${k}" ${S.lastCat===k?'selected':''}>${n}</option>`).join('')}</select></label>
     <label>Valor<input name="valor" inputmode="decimal" placeholder="0,00" required></label></div>
     <div class="g2"><label>Data<input type="date" name="data" value="${dd}"></label><label>Descrição<input name="desc" placeholder="Restaurante, trecho…"></label></div>
-    <label>Foto do comprovante<input type="file" name="foto" accept="image/*" capture="environment"></label>
+    <label>Comprovante: foto, galeria ou PDF<input type="file" name="foto" accept="image/*,application/pdf,.pdf"></label>
+    <p class="sm mut" style="margin:-4px 0 0">Ao tocar, escolha tirar foto, pegar da galeria ou anexar um PDF.</p>
     ${v.moeda?`<label class="chk"><input type="checkbox" name="est"> Pago em ${esc(v.moeda)}</label>`:''}
     <button class="pri">Lançar despesa</button></form>
   ${L.length?`<div style="margin-top:10px">${L.map(x=>`<div class="it">${x.foto?`<img src="${esc(x.foto)}" data-img="${esc(x.id)}" alt="Comprovante">`:'<span class="ph"></span>'}
-    <div><div>${esc(catN(x.cat))}</div><div class="sm mut">${br(x.data)}${x.desc?' · '+esc(x.desc):''}</div></div>
+    <div><div>${esc(catN(x.cat))}</div><div class="sm mut">${br(x.data)}${x.desc?' · '+esc(x.desc):''}${x.origem==='pdf'?' · PDF'+(x.paginas>3?' (3 de '+x.paginas+' páginas)':''):''}</div></div>
     <b>${x.est?esc(v.moeda)+' '+fmt2(num(x.valor)):brl(num(x.valor))}</b><button class="ghost" data-dd="${esc(x.id)}" aria-label="Excluir">✕</button></div>`).join('')}</div>
   <div class="row" style="margin-top:12px;font-weight:700"><span>Total</span><span class="sp"></span><span>${brl(t.brlT)}${t.est?' + '+esc(v.moeda)+' '+fmt2(t.est):''}</span></div>`:`<div class="empty">Nenhuma despesa lançada.</div>`}`;
 }
@@ -278,6 +284,14 @@ function vEntregues(){
     <div class="row" style="margin-top:8px;padding-top:8px;border-top:1.5px solid var(--ink)"><b>${e.total>=0?'A receber':'A devolver'}</b><span class="sp"></span><b style="font-size:19px;white-space:nowrap">${brl(Math.abs(e.total))}</b></div></div>`}).join('')}`
   :`<div class="empty">Nenhum relatório enviado ainda. Quando você tocar em <b>Enviar para gestão</b> numa viagem, o resumo aparece aqui.</div>`}`;
 }
+async function restaurar(f){let o;try{o=JSON.parse(await f.text())}catch(e){toast('Arquivo inválido');return}
+  if(o&&o.tipo==='viagem-tecnico'){toast('Esse é um arquivo de envio para a gestão, não uma cópia de dados');return}
+  if(!o||o.tipo!=='minha-viagem-backup'||!o.dados||!Array.isArray(o.dados.viagens)){toast('Este arquivo não é uma cópia do Minha Viagem');return}
+  const d=o.dados;ask(`Restaurar ${d.viagens.length} viagem(ns) e ${(d.envios||[]).length} envio(s) de ${d.nome||'—'}? O que já está neste aparelho é mantido; viagens iguais ficam com a versão da cópia.`,()=>{
+    const ids=new Set(d.viagens.map(v=>v.id));S.viagens=[...S.viagens.filter(v=>!ids.has(v.id)),...d.viagens];
+    const eids=new Set((S.envios||[]).map(e=>e.id));S.envios=[...(S.envios||[]),...(d.envios||[]).filter(e=>!eids.has(e.id))];
+    if(!S.nome&&d.nome)S.nome=d.nome;if(!S.assin&&d.assin)S.assin=d.assin;S.padrao=Object.assign({},d.padrao||{},S.padrao||{});
+    limparAntigas();save(true);cur=null;pag='';render();toast('Dados restaurados')},'Restaurar')}
 /* ações */
 function keyOf(el){if(!el||el===document.body||!el.closest)return null;
   if(el.id)return '#'+CSS.escape(el.id);
@@ -332,6 +346,8 @@ const slug=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A
 const ACT={
   new:()=>{const P=S.padrao||{};const v={id:uid(),cliente:'',equip:'',pedido:'',adiant:'',inicio:today(),fim:'',valorHora:P.valorHora||'',diaria:P.diaria||'',fatorKm:P.fatorKm||'',diasOv:'',moeda:'',cambio:'',obs:'',dias:{},desp:[],enviado:''};S.viagens.push(v);cur=v.id;tab='env';save();render();toast('Preencha os dados da viagem')},
   back:()=>{cur=null;render()},
+  copiaDados:async()=>{const pay={tipo:'minha-viagem-backup',versao:1,gerado:new Date().toISOString(),dados:{nome:S.nome,assin:S.assin||'',padrao:S.padrao||{},lastCat:S.lastCat||'',viagens:S.viagens.map(({rasc,...v})=>v),envios:S.envios||[]}};
+    await shareFile(new File([JSON.stringify(pay)],`MinhaViagem_copia_${slug(S.nome)}_${today()}.json`,{type:'application/json'}),'Cópia salva em Downloads/Arquivos')},
   entregues:()=>{pag='entregues';cur=null;render();scrollTo(0,0)},
   voltarHome:()=>{pag='';render();scrollTo(0,0)},
   lancar:()=>{const v=trip(),r=v.rasc;if(!r)return;
@@ -359,6 +375,15 @@ const ACT={
 function flash(m){const e=$('#av');if(e){e.textContent=m;e.style.color='var(--bad)'}toast(m)}
 function setDr(k,val){const v=trip(),r=v.rasc;r[k]=val;save();const q=$('#hq');if(q)q.textContent=hh(hDia(r));const e=$('#av'),a=aviso(r);if(e){e.textContent=a[1];e.style.color=a[0]==='bad'?'var(--bad)':'var(--mut)'}}
 function setDay(d,k,val){const v=trip();const x=v.dias[d]||(v.dias[d]={ent:'',sai:'',kmI:0,kmV:0,obs:''});x[k]=val;save();const h=hDia(x);const c=document.getElementById('h-'+d);if(c)c.textContent=h?hh(h):'—';const q=$('#hq');if(q&&document.querySelector(`.today [data-day="${d}"]`))q.textContent=h?hh(h):'0:00'}
+/* PDF do comprovante → imagem (até 3 páginas empilhadas), para aparecer no relatório como as fotos */
+function loadPdfJs(){if(window.pdfjsLib)return Promise.resolve();return new Promise((res,rej)=>{const add=(src,wk,next)=>{const sc=document.createElement('script');sc.src=src;sc.onload=()=>{if(window.pdfjsLib){pdfjsLib.GlobalWorkerOptions.workerSrc=wk;res()}else next()};sc.onerror=next;document.head.appendChild(sc)};
+  add('pdf.min.js','pdf.worker.min.js',()=>add('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js','https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',()=>rej(new Error('pdf'))))})}
+async function pdfParaImagem(file){await loadPdfJs();const doc=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
+  const n=Math.min(doc.numPages,3),W=1000,cs=[];
+  for(let i=1;i<=n;i++){const pg=await doc.getPage(i),v1=pg.getViewport({scale:1}),vp=pg.getViewport({scale:W/v1.width}),c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);
+    const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);await pg.render({canvasContext:g,viewport:vp}).promise;cs.push(c)}
+  const H=cs.reduce((a,c)=>a+c.height,0),k=Math.min(1,3200/H),o=document.createElement('canvas');o.width=Math.round(W*k);o.height=Math.round(H*k);const og=o.getContext('2d');og.fillStyle='#fff';og.fillRect(0,0,o.width,o.height);
+  let y=0;cs.forEach(c=>{og.drawImage(c,0,y*k,c.width*k,c.height*k);y+=c.height});return{img:o.toDataURL('image/jpeg',.7),pag:doc.numPages}}
 function shrink(file){return new Promise(res=>{if(!file)return res('');const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,1000/Math.max(im.width,im.height)),cv=document.createElement('canvas');cv.width=im.width*k;cv.height=im.height*k;cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);res(cv.toDataURL('image/jpeg',.55))};im.onerror=()=>res('');im.src=r.result};r.readAsDataURL(file)})}
 
 const A=$('#app');
@@ -372,12 +397,16 @@ A.addEventListener('click',e=>{const t=e.target.closest('[data-a],[data-open],[d
   else if(t.dataset.img){const x=trip().desp.find(y=>y.id===t.dataset.img);const d=$('#dlg');d.innerHTML=`<img src="${esc(x.foto)}" alt="Comprovante"><div class="row" style="margin-top:10px"><span class="sp"></span><button data-x="n">Fechar</button></div>`;d.onclick=ev=>{if(ev.target.closest('[data-x]')||ev.target===d)d.close()};d.showModal()}
 });
 A.addEventListener('input',e=>{const t=e.target;if(t.dataset.dr&&t.dataset.dr!=='d')setDr(t.dataset.dr,t.value)});
-A.addEventListener('change',e=>{const t=e.target;if(t.dataset.dr==='d'&&t.value){const v=trip();v.rasc=mkR(v,t.value);save();rerender();return}if(t.dataset.dr==='fer'){setDr('fer',t.checked);return}if(t.dataset.f){const v=trip();const k=t.dataset.f;v[k]=['adiant','cambio','valorHora','diaria','fatorKm'].includes(k)?(t.value===''?'':num(t.value)):t.value;if(['valorHora','diaria','fatorKm'].includes(k)){S.padrao=S.padrao||{};S.padrao[k]=v[k]}save();rerender()}});
+A.addEventListener('change',e=>{const t=e.target;if(t.id==='frest'&&t.files[0]){restaurar(t.files[0]);t.value='';return}if(t.dataset.dr==='d'&&t.value){const v=trip();v.rasc=mkR(v,t.value);save();rerender();return}if(t.dataset.dr==='fer'){setDr('fer',t.checked);return}if(t.dataset.f){const v=trip();const k=t.dataset.f;v[k]=['adiant','cambio','valorHora','diaria','fatorKm'].includes(k)?(t.value===''?'':num(t.value)):t.value;if(['valorHora','diaria','fatorKm'].includes(k)){S.padrao=S.padrao||{};S.padrao[k]=v[k]}save();rerender()}});
 A.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,F=new FormData(f);
   if(f.id==='fnome'||f.id==='fnome2'){S.nome=String(F.get('nome')).trim();save();render();return}
   if(f.id==='fd'){const val=num(F.get('valor'));if(!val){toast('Informe o valor');return}const v=trip();const ph=F.get('foto');
-    const foto=await shrink(ph&&ph.size?ph:null);S.lastCat=F.get('cat');
-    v.desp.push({id:uid(),data:F.get('data')||'',cat:F.get('cat'),valor:val,est:!!F.get('est'),desc:F.get('desc')||'',foto});save();render();$('#fd').valor.focus();toast('Despesa lançada')}
+    const tem=ph&&ph.size,ePdf=tem&&(ph.type==='application/pdf'||/\.pdf$/i.test(ph.name));const btn=f.querySelector('button.pri');
+    let foto='',pag=0;if(tem){btn.disabled=true;btn.textContent=ePdf?'Lendo o PDF…':'Preparando a foto…';
+      try{if(ePdf){const r=await pdfParaImagem(ph);foto=r.img;pag=r.pag}else foto=await shrink(ph)}catch(err){toast(ePdf?'Não foi possível ler este PDF':'Não foi possível ler esta imagem')}
+      btn.disabled=false;btn.textContent='Lançar despesa';if(!foto)return}
+    S.lastCat=F.get('cat');
+    v.desp.push({id:uid(),data:F.get('data')||'',cat:F.get('cat'),valor:val,est:!!F.get('est'),desc:F.get('desc')||'',foto,...(ePdf?{origem:'pdf',paginas:pag}:{})});save();render();$('#fd').valor.focus();toast('Despesa lançada')}
 });
 try{if(location.protocol==='https:'&&'serviceWorker' in navigator&&window.top===window)navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 (async()=>{idb=await openDB();let raw=idb?await dbGet():null;if(!raw){try{raw=localStorage.getItem('minha-viagem')}catch(e){}}
