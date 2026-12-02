@@ -112,9 +112,20 @@ const catN=id=>(CATS.find(c=>c[0]===id)||[0,id])[1];
 let S=null,idb=null;
 function openDB(){return new Promise(r=>{try{const q=indexedDB.open('minha-viagem',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}})}
 function dbGet(){return new Promise(r=>{try{const q=idb.transaction('kv').objectStore('kv').get('state');q.onsuccess=()=>r(q.result||null);q.onerror=()=>r(null)}catch(e){r(null)}})}
-let sT=null,warned=false;
-function save(now){clearTimeout(sT);sT=setTimeout(()=>{const j=JSON.stringify(S);if(idb){try{idb.transaction('kv','readwrite').objectStore('kv').put(j,'state');return}catch(e){}}try{localStorage.setItem('minha-viagem',j)}catch(e){if(!warned){warned=true;toast('Não foi possível salvar neste navegador')}}},now?0:200)}
-addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&S)save(true)});
+let sT=null,ultimoSalvo='',falhaSalvar=false;
+function idbPut(j){return new Promise((res,rej)=>{try{const tx=idb.transaction('kv','readwrite');tx.objectStore('kv').put(j,'state');tx.oncomplete=()=>res(true);tx.onerror=()=>rej(tx.error||new Error('idb'));tx.onabort=()=>rej(tx.error||new Error('idb abort'))}catch(e){rej(e)}})}
+/* grava de verdade e confirma; se não conseguir, avisa de forma visível (não só um aviso rápido) */
+async function gravar(){S.salvoEm=new Date().toISOString();const j=JSON.stringify(S);let ok=false;
+  if(idb){try{ok=await idbPut(j)}catch(e){ok=false}}
+  if(!ok){try{localStorage.setItem('minha-viagem',j);ok=true}catch(e){ok=false}}
+  else{try{localStorage.removeItem('minha-viagem')}catch(e){}}
+  falhaSalvar=!ok;if(ok)ultimoSalvo=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});avisoGravar();return ok}
+function save(now){clearTimeout(sT);return new Promise(r=>{sT=setTimeout(async()=>r(await gravar()),now?0:200)})}
+function avisoGravar(){let b=document.getElementById('falha');if(!falhaSalvar){if(b)b.remove();return}
+  if(!b){b=document.createElement('div');b.id='falha';b.setAttribute('role','alert');b.style.cssText='position:sticky;top:52px;z-index:6;background:#b42318;color:#fff;padding:10px 16px;font-weight:600;font-size:15px';document.body.insertBefore(b,document.querySelector('main'))}
+  b.textContent='Atenção: o celular não está gravando os dados do app (pouco espaço livre?). Não feche o app; libere espaço ou envie à gestão agora.'}
+addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&S)gravar()});
+addEventListener('pagehide',()=>{if(S)gravar()});
 
 /* cálculo */
 const mins=t=>{if(!t)return null;const[a,b]=t.split(':').map(Number);return a*60+b};
@@ -170,7 +181,7 @@ function vHome(){
     <p class="sm mut" style="margin:4px 0 10px">Para levar viagens, relatórios entregues, assinatura e valores para o ícone da tela inicial, outro navegador ou um celular novo: gere a cópia aqui e restaure lá.</p>
     <div class="g1"><button data-a="copiaDados">Gerar cópia dos meus dados</button>
     <label class="btn" style="color:var(--ink)">Restaurar cópia<input type="file" id="frest" accept=".json,application/json" hidden></label></div>
-    <p class="sm mut" style="margin:8px 0 0">${S.viagens.length} viagem(ns) e ${(S.envios||[]).length} envio(s) neste aparelho.</p></div>`;
+    <p class="sm mut" style="margin:8px 0 0">${S.viagens.length} viagem(ns) e ${(S.envios||[]).length} envio(s) neste aparelho · ${(JSON.stringify(S).length/1048576).toFixed(1)} MB${ultimoSalvo?" · gravado às "+ultimoSalvo:""}.</p></div>`;
 }
 const lanc=x=>!!(x&&(x.fer||x.lanc||(x.ent&&x.sai&&x.ent!==x.sai)));
 function pickDay(v){const td=today(),ds=days(v);
@@ -291,7 +302,9 @@ async function restaurar(f){let o;try{o=JSON.parse(await f.text())}catch(e){toas
     const ids=new Set(d.viagens.map(v=>v.id));S.viagens=[...S.viagens.filter(v=>!ids.has(v.id)),...d.viagens];
     const eids=new Set((S.envios||[]).map(e=>e.id));S.envios=[...(S.envios||[]),...(d.envios||[]).filter(e=>!eids.has(e.id))];
     if(!S.nome&&d.nome)S.nome=d.nome;if(!S.assin&&d.assin)S.assin=d.assin;S.padrao=Object.assign({},d.padrao||{},S.padrao||{});
-    limparAntigas();save(true);cur=null;pag='';render();toast('Dados restaurados')},'Restaurar')}
+    limparAntigas();cur=null;pag='';render();
+    save(true).then(async ok=>{let conf=ok;if(ok&&idb){const r=await dbGet();try{conf=!r||JSON.parse(r).viagens.length===S.viagens.length}catch(e){conf=false}}
+      if(conf)toast('Dados restaurados e gravados neste aparelho ✓');else{falhaSalvar=true;avisoGravar();toast('Os dados apareceram mas NÃO foram gravados — veja o aviso no topo')}})},'Restaurar')}
 /* ações */
 function keyOf(el){if(!el||el===document.body||!el.closest)return null;
   if(el.id)return '#'+CSS.escape(el.id);
@@ -409,7 +422,8 @@ A.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,F=new 
     v.desp.push({id:uid(),data:F.get('data')||'',cat:F.get('cat'),valor:val,est:!!F.get('est'),desc:F.get('desc')||'',foto,...(ePdf?{origem:'pdf',paginas:pag}:{})});save();render();$('#fd').valor.focus();toast('Despesa lançada')}
 });
 try{if(location.protocol==='https:'&&'serviceWorker' in navigator&&window.top===window)navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
-(async()=>{idb=await openDB();let raw=idb?await dbGet():null;if(!raw){try{raw=localStorage.getItem('minha-viagem')}catch(e){}}
+(async()=>{try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}idb=await openDB();let raw=idb?await dbGet():null;let ls=null;try{ls=localStorage.getItem('minha-viagem')}catch(e){}
+  if(ls){try{const a=raw?JSON.parse(raw):null,b=JSON.parse(ls);if(!a||(b.salvoEm||'')>(a.salvoEm||''))raw=ls}catch(e){}}
   try{S=raw?JSON.parse(raw):null}catch(e){S=null}S=S||{nome:'',viagens:[]};if(!S.assin){const t=S.viagens.find(v=>v.assin);if(t)S.assin=t.assin}limparAntigas();render()})();
 }
 </script>
