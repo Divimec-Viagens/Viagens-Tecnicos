@@ -165,17 +165,29 @@ function render(){
   const A=$('#app');
   if(!S.nome){A.innerHTML=`<h2>Bem-vindo</h2><p class="mut">Lance suas horas e despesas da viagem aqui. Tudo fica salvo neste celular e você envia para a gestão quando quiser.</p>
     <form id="fnome" class="g1" style="margin-top:16px"><label>Seu nome completo<input name="nome" required autocomplete="name"></label><button class="pri">Começar</button></form>`;return}
-  A.innerHTML=pag==='entregues'?vEntregues():cur&&trip()?vTrip():vHome();
+  A.innerHTML=pag==='entregues'?vEntregues():pag==='config'?vConfig():cur&&trip()?vTrip():vHome();
 }
-function vHome(){
-  const L=S.viagens.slice().sort((a,b)=>(b.inicio||'').localeCompare(a.inicio||''));
-  return `<div class="row"><h2>Minhas viagens</h2><span class="sp"></span></div>
-  <button class="pri full" data-a="new" style="margin-top:10px">+ Nova viagem</button>
-  <button class="full" data-a="entregues" style="margin-top:10px">Relatórios entregues${(S.envios||[]).length?' ('+S.envios.length+')':''}</button>
-  ${L.length?L.map(v=>{const t=tot(v);return `<button class="trip" data-open="${esc(v.id)}"><b>${esc(v.cliente||'Sem cliente')}</b> <span class="mut">${esc(v.equip)}</span>
+function cardViagem(v){const t=tot(v);return `<button class="trip" data-open="${esc(v.id)}"><b>${esc(v.cliente||'Sem cliente')}</b> <span class="mut">${esc(v.equip)}</span>
     <div class="sm mut">${br(v.inicio)} – ${brF(v)}${v.pedido?' · Pedido '+esc(v.pedido):''}</div>
-    <div class="row sm" style="margin-top:6px"><span>${hh(t.h)} h</span><span>${t.total>=0?'A receber':'A devolver'} ${brl(Math.abs(t.total))}</span><span class="sp"></span><span class="mut">${v.enviado?'Enviado '+esc(v.enviado):'Não enviado'}</span></div>${avisoExp(v)}</button>`}).join(''):`<div class="empty">Nenhuma viagem ainda. Toque em <b>Nova viagem</b> quando sair para o cliente.</div>`}
-  <h3>Configuração</h3><form id="fnome2" class="row"><input name="nome" value="${esc(S.nome)}" style="flex:1" aria-label="Seu nome"><button>Salvar nome</button></form>
+    <div class="row sm" style="margin-top:6px"><span>${hh(t.h)} h</span><span>${t.total>=0?'A receber':'A devolver'} ${brl(Math.abs(t.total))}</span><span class="sp"></span><span class="mut">${v.enviado?'Enviado '+esc(v.enviado):'Não enviado'}</span></div>${pendenteEnvio(v)?'<div class="sm" style="margin-top:6px;color:var(--bad);font-weight:600">Viagem encerrada — enviar o relatório ao gestor</div>':''}${avisoExp(v)}</button>`}
+function vHome(){
+  const ord=(a,b)=>(b.inicio||'').localeCompare(a.inicio||'');
+  const and=S.viagens.filter(v=>!v.fim).sort(ord),enc=S.viagens.filter(v=>v.fim).sort((a,b)=>(pendenteEnvio(b)-pendenteEnvio(a))||(b.fim||'').localeCompare(a.fim||''));
+  const pend=enc.filter(pendenteEnvio).length;
+  return `<div class="row"><h2>Minhas viagens</h2></div>
+  <button class="pri full" data-a="new" style="margin-top:10px">+ Nova viagem</button>
+  <div class="g2" style="margin-top:10px"><button data-a="entregues">Relatórios entregues${(S.envios||[]).length?' ('+S.envios.length+')':''}</button><button data-a="config">Configurações</button></div>
+  ${!S.assin?'<div class="card sm" style="margin-top:12px;border-left:6px solid var(--y)">Cadastre sua assinatura em <b>Configurações</b> para poder enviar relatórios.</div>':''}
+  <h3>Em andamento (${and.length})</h3>
+  ${and.length?and.map(cardViagem).join(''):'<div class="empty" style="margin-top:0">Nenhuma viagem em andamento. Toque em <b>Nova viagem</b> quando sair para o cliente.</div>'}
+  <h3>Encerradas (${enc.length})${pend?` <span class="sm" style="color:var(--bad)">· ${pend} sem envio ao gestor</span>`:''}</h3>
+  ${enc.length?enc.map(cardViagem).join(''):'<div class="empty" style="margin-top:0">Nenhuma viagem encerrada.</div>'}
+  <p class="sm mut">Viagens encerradas ficam no celular por até ${PRAZO} dias após o último apontamento.</p>`;
+}
+function vConfig(){
+  return `<div class="row"><button class="ghost" data-a="voltarHome" style="padding-left:0">← Minhas viagens</button></div>
+  <h2>Configurações</h2>
+  <h3>Meu nome</h3><form id="fnome2" class="row"><input name="nome" value="${esc(S.nome)}" style="flex:1" aria-label="Seu nome"><button>Salvar nome</button></form>
   <div class="card" style="margin-top:12px"><b>Minha assinatura</b>${S.assin?`<img src="${esc(S.assin)}" alt="Sua assinatura" style="display:block;height:70px;max-width:100%;margin:10px 0;background:#fff;border-radius:6px;padding:6px"><div class="row"><button data-a="assinar">Refazer assinatura</button></div>`:`<p class="sm mut" style="margin:4px 0 10px">Cadastre uma vez e ela entra em todos os relatórios.</p><button class="pri full" data-a="assinar">Cadastrar minha assinatura</button>`}</div>
   <div class="card" style="margin-top:12px"><b>Transferir meus dados</b>
     <p class="sm mut" style="margin:4px 0 10px">Para levar viagens, relatórios entregues, assinatura e valores para o ícone da tela inicial, outro navegador ou um celular novo: gere a cópia aqui e restaure lá.</p>
@@ -197,6 +209,7 @@ function vTrip(){
   <h2>${esc(v.cliente||'Sem cliente')} <span class="mut" style="font-weight:500">${esc(v.equip)}</span></h2>
   <div class="mut sm">${br(v.inicio)} a ${brF(v)}${v.pedido?' · Pedido '+esc(v.pedido):''}</div>
   <button class="trip" data-tab="env" style="margin-top:10px;display:flex;align-items:center;padding:12px 16px"><span>${t.total>=0?'A receber até agora':'A devolver até agora'}</span><span class="sp"></span><b style="font-size:20px;white-space:nowrap">${brl(Math.abs(t.total))}</b></button>
+  ${statusEnc(v)}
   <div class="today" id="card"><div class="row" style="align-items:flex-end"><label style="flex:1;max-width:240px">${d0===td?'Hoje':'Dia'} · ${wd(d0)}${feriado(d0)?' · <b style="color:var(--ink)">'+esc(feriado(d0))+'</b>':''}${ja?' · <b style="color:var(--ink)">já lançado</b>':''}<input type="date" data-dr="d" value="${d0}"></label><span class="sp"></span><div class="big" id="hq">${hh(hDia(r))}</div></div>
     <div class="g1" style="margin-top:12px">
       <div class="tm"><label>Entrada<input type="time" data-dr="ent" value="${esc(r.ent)}"></label><button data-now="ent">Agora</button></div>
@@ -256,7 +269,7 @@ function tEnv(v,t){
   <h3>Dados da viagem</h3><div class="g2">${f('cliente','Cliente')}${f('equip','Equipamento')}${f('pedido','Nº pedido')}${f('adiant','Adiantamento (R$)','number','step="0.01" inputmode="decimal"')}</div>
   <div class="g1" style="margin-top:10px">${f('inicio','Data de ida','date')}${f('fim','Data de volta','date')}</div>
   <p class="sm mut" style="margin:6px 0 0">Deixe a data de volta em branco enquanto a viagem estiver em andamento.</p>
-  ${v.fim?'':`<div class="row" style="margin-top:10px"><button data-a="encerrar">Encerrar viagem com volta hoje (${br(today())})</button></div>`}
+  ${v.fim?'':`<div class="row" style="margin-top:10px"><button data-a="encerrar">Encerrar viagem</button></div>`}
   <h3>Meus valores</h3><div class="g2">${f('valorHora','Valor da hora (R$)','number','step="0.01" inputmode="decimal"')}${f('diaria','Valor da diária (R$)','number','step="0.01" inputmode="decimal"')}${f('fatorKm','Valor por km rodado (R$)','number','step="0.01" inputmode="decimal"')}</div>
   <p class="sm mut" style="margin:6px 0 0">Diárias automáticas: <b>${t.dd.n}</b> = ${t.dd.trab} dia(s) trabalhado(s) + ${t.dd.folga} sábado(s), domingo(s) ou feriado(s) ${v.fim?'da viagem':'até hoje'}. Seus valores ficam guardados para a próxima viagem.</p>
   <h3>Gastos em outra moeda</h3><div class="g2">${f('moeda','Moeda (ex.: ARS)')}${f('cambio','Câmbio (moeda por R$ 1)','number','step="0.0001" inputmode="decimal"')}</div>
@@ -302,9 +315,30 @@ async function restaurar(f){let o;try{o=JSON.parse(await f.text())}catch(e){toas
     const ids=new Set(d.viagens.map(v=>v.id));S.viagens=[...S.viagens.filter(v=>!ids.has(v.id)),...d.viagens];
     const eids=new Set((S.envios||[]).map(e=>e.id));S.envios=[...(S.envios||[]),...(d.envios||[]).filter(e=>!eids.has(e.id))];
     if(!S.nome&&d.nome)S.nome=d.nome;if(!S.assin&&d.assin)S.assin=d.assin;S.padrao=Object.assign({},d.padrao||{},S.padrao||{});
-    limparAntigas();cur=null;pag='';render();
+    limparAntigas();cur=null;render();
     save(true).then(async ok=>{let conf=ok;if(ok&&idb){const r=await dbGet();try{conf=!r||JSON.parse(r).viagens.length===S.viagens.length}catch(e){conf=false}}
       if(conf)toast('Dados restaurados e gravados neste aparelho ✓');else{falhaSalvar=true;avisoGravar();toast('Os dados apareceram mas NÃO foram gravados — veja o aviso no topo')}})},'Restaurar')}
+/* encerramento da viagem + lembrete de envio ao gestor */
+const pendenteEnvio=v=>!!(v.fim&&(!v.enviado||(v.encerradaEm&&(!v.enviadoIso||v.enviadoIso<v.encerradaEm))));
+function statusEnc(v){
+  if(!v.fim)return `<button class="full" data-a="encerrar" style="margin-top:10px;min-height:52px;border-width:2px">Encerrar viagem</button>`;
+  if(pendenteEnvio(v))return `<div class="card" style="margin-top:10px;border-left:6px solid var(--bad)"><b>Viagem encerrada em ${br(v.fim)}.</b><div class="sm" style="margin:4px 0 10px">O relatório ainda não foi enviado ao gestor.</div><button class="y full" data-a="enviarAgora" style="min-height:52px;font-size:17px">Enviar relatório ao gestor</button><button class="ghost full" data-a="reabrir" style="margin-top:4px">Reabrir viagem</button></div>`;
+  return `<div class="row sm mut" style="margin-top:10px"><span>Encerrada em ${br(v.fim)} · relatório enviado ${esc(v.enviado)}</span><span class="sp"></span><button class="ghost" data-a="reabrir" style="min-height:36px;padding:0 6px">Reabrir</button></div>`}
+function encerrarViagem(){const v=trip();if(!v)return;const td=today();
+  const ult=Object.keys(v.dias).filter(k=>lanc(v.dias[k])).sort().pop()||'';const def=td<v.inicio?v.inicio:td;
+  const semLanc=d=>{let n=0,x=v.inicio;while(x&&x<=d&&n<400){n++;x=addD(x,1)}let c=0;x=v.inicio;for(let i=0;i<n;i++){if(!fds(x)&&!feriado(x)&&!lanc(v.dias[x]))c++;x=addD(x,1)}return c};
+  const d=$('#dlg');const info=dd=>{const c=semLanc(dd);return `${Object.keys(v.dias).filter(k=>lanc(v.dias[k])).length} dia(s) lançado(s)${ult?', último em '+br(ult):''}.${c?` <b style="color:var(--bad)">${c} dia(s) útil(eis) sem lançamento</b> até a data de volta.`:''}`};
+  d.innerHTML=`<h3 style="margin-top:0">Encerrar viagem</h3><label>Data de volta<input type="date" id="encData" value="${def}" min="${esc(v.inicio)}"></label>
+    <p class="sm" id="encInfo" style="margin:10px 0">${info(def)}</p><p class="sm mut" style="margin:0 0 12px">Depois de encerrar, envie o relatório ao gestor.</p>
+    <div class="row"><span class="sp"></span><button data-x="n">Cancelar</button><button class="pri" data-x="y">Encerrar</button></div>`;
+  const inp=d.querySelector('#encData');inp.onchange=()=>{if(inp.value)d.querySelector('#encInfo').innerHTML=info(inp.value)};
+  d.onclick=e=>{const b=e.target.closest('[data-x]');if(!b)return;if(b.dataset.x==='n'){d.close();return}
+    const dv=inp.value;if(!dv||dv<v.inicio){toast('Data de volta inválida');return}
+    v.fim=dv;v.encerradaEm=new Date().toISOString();v.rasc=null;save(true);render();
+    d.innerHTML=`<h3 style="margin-top:0">Viagem encerrada ✓</h3><p style="margin:0 0 6px">Volta em ${br(dv)}.</p><p style="margin:0 0 14px"><b>Agora envie o relatório para o gestor.</b></p>
+      <button class="y full" data-x="env" style="min-height:54px;font-size:17px">Enviar relatório agora</button><button class="ghost full" data-x="dep" style="margin-top:6px">Depois</button>`;
+    d.onclick=e2=>{const b2=e2.target.closest('[data-x]');if(!b2)return;d.close();if(b2.dataset.x==='env')ACT.enviarAgora();else toast('Lembrete: a viagem fica marcada até o relatório ser enviado')}};
+  try{d.showModal()}catch(e){}}
 /* ações */
 function keyOf(el){if(!el||el===document.body||!el.closest)return null;
   if(el.id)return '#'+CSS.escape(el.id);
@@ -362,6 +396,7 @@ const ACT={
   copiaDados:async()=>{const pay={tipo:'minha-viagem-backup',versao:1,gerado:new Date().toISOString(),dados:{nome:S.nome,assin:S.assin||'',padrao:S.padrao||{},lastCat:S.lastCat||'',viagens:S.viagens.map(({rasc,...v})=>v),envios:S.envios||[]}};
     await shareFile(new File([JSON.stringify(pay)],`MinhaViagem_copia_${slug(S.nome)}_${today()}.json`,{type:'application/json'}),'Cópia salva em Downloads/Arquivos')},
   entregues:()=>{pag='entregues';cur=null;render();scrollTo(0,0)},
+  config:()=>{pag='config';cur=null;render();scrollTo(0,0)},
   voltarHome:()=>{pag='';render();scrollTo(0,0)},
   lancar:()=>{const v=trip(),r=v.rasc;if(!r)return;
     if(r.fer&&!r.ent&&!r.sai){v.dias[r.d]={ent:'',sai:'',kmI:num(r.kmI),kmV:num(r.kmV),obs:r.obs||'Feriado / dia parado',fer:true,lanc:true};const d=r.d;v.rasc=null;save();render();toast(br(d).slice(0,5)+' lançado como feriado/folga');return}
@@ -374,15 +409,17 @@ const ACT={
   del:()=>ask('Excluir esta viagem deste celular? Envie para a gestão antes.',()=>{S.viagens=S.viagens.filter(v=>v.id!==cur);cur=null;save();render()}),
   send:async()=>{const v=trip();
     if(!S.assin){toast('Cadastre sua assinatura antes de enviar');openSig();return}
-    const btn=document.querySelector('[data-a=send]');btn.disabled=true;btn.textContent='Gerando arquivo…';
-    try{const {enviado,rasc,...data}=v;data.diasOv='';v.assin=S.assin;v.assinEm=new Date().toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});data.assin=v.assin;data.assinEm=v.assinEm;
+    const btn=document.querySelector('[data-a=send]');if(btn){btn.disabled=true;btn.textContent='Gerando arquivo…'}
+    try{const {enviado,rasc,enviadoIso,...data}=v;data.diasOv='';v.assin=S.assin;v.assinEm=new Date().toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});data.assin=v.assin;data.assinEm=v.assinEm;
       const pay={tipo:'viagem-tecnico',versao:1,tecnico:S.nome,gerado:new Date().toISOString(),viagem:data};
       const file=new File([JSON.stringify(pay)],`Viagem_${slug(S.nome)}_${slug(v.cliente)}_${today()}.json`,{type:'application/json'});
       const ok=await shareFile(file,'Arquivo salvo em Downloads — envie pelo WhatsApp');
-      if(ok){v.enviado=new Date().toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});registrarEnvio(v);save(true)}}
+      if(ok){v.enviado=new Date().toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});v.enviadoIso=new Date().toISOString();registrarEnvio(v);save(true);if(v.fim)toast('Relatório enviado ✓')}}
     catch(e){toast(e.message||'Não foi possível gerar o arquivo')}
     render()},
-  encerrar:()=>{const v=trip();ask('Encerrar a viagem com data de volta '+br(today())+'?',()=>{v.fim=today();save();render();toast('Viagem encerrada em '+br(v.fim))},'Encerrar')},
+  encerrar:()=>encerrarViagem(),
+  enviarAgora:()=>{tab='env';render();scrollTo(0,0);ACT.send()},
+  reabrir:()=>{const v=trip();ask('Reabrir a viagem? A data de volta será apagada e você poderá continuar lançando.',()=>{v.fim='';v.encerradaEm='';save(true);render();toast('Viagem reaberta')},'Reabrir')},
   assinar:()=>openSig(),
 };
 function flash(m){const e=$('#av');if(e){e.textContent=m;e.style.color='var(--bad)'}toast(m)}
